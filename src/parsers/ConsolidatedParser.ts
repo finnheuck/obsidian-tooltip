@@ -60,11 +60,15 @@ export class ConsolidatedParser {
 		const aliases: string[] = [];
 		const contentLines: string[] = [];
 
-		// Check for aliases (line in asterisks)
+		// Check for aliases (line in asterisks), allow one optional blank line between H1 and alias
 		if (i < lines.length) {
-			const nextLine = lines[i].trim();
+			let aliasCheckIndex = i;
+			if (lines[aliasCheckIndex].trim() === '' && aliasCheckIndex + 1 < lines.length) {
+				aliasCheckIndex++;
+			}
+			const nextLine = lines[aliasCheckIndex].trim();
 			if (nextLine.startsWith('*') && nextLine.endsWith('*') && nextLine.length > 2) {
-				// Extract aliases
+				i = aliasCheckIndex;
 				const aliasText = nextLine.substring(1, nextLine.length - 1);
 				const parsedAliases = aliasText.split(',').map(a => a.trim()).filter(a => a.length > 0);
 				aliases.push(...parsedAliases);

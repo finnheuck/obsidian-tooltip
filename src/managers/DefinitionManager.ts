@@ -105,13 +105,14 @@ export class DefinitionManager {
 		const folder = this.plugin.app.vault.getAbstractFileByPath(this.plugin.settings.definitionFolder);
 		
 		if (!folder) {
-			// Folder not found
+			console.error('[Note Definitions] ❌ Folder not found:', this.plugin.settings.definitionFolder);
+			console.error('[Note Definitions] Make sure the folder exists in your vault');
 			new Notice(`Definition folder "${this.plugin.settings.definitionFolder}" not found!`);
 			return;
 		}
 		
 		if (!(folder instanceof TFolder)) {
-			// Path is not a folder
+			console.error('[Note Definitions] ❌ Path is not a folder:', this.plugin.settings.definitionFolder);
 			new Notice(`"${this.plugin.settings.definitionFolder}" is not a folder!`);
 			return;
 		}
@@ -158,7 +159,7 @@ export class DefinitionManager {
 				this.addToCache(def);
 			}
 		} catch (error) {
-			// Failed to load definition file
+			console.error(`[Note Definitions] ❌ Failed to load definition file ${file.path}:`, error);
 		}
 	}
 
@@ -196,7 +197,7 @@ export class DefinitionManager {
 				}
 			}
 		} catch (error) {
-			// Failed to parse frontmatter
+			console.warn('Failed to parse frontmatter:', error);
 		}
 
 		// Default to consolidated for backward compatibility
@@ -235,6 +236,7 @@ export class DefinitionManager {
 			await this.refreshDefinitions();
 		} catch (error) {
 			new Notice('Failed to register definition file');
+			console.error(error);
 		}
 	}
 
@@ -336,9 +338,9 @@ export class DefinitionManager {
 		const usages: Array<{ file: string; line: number; text: string }> = [];
 		const files = this.plugin.app.vault.getMarkdownFiles();
 		
-		// Create regex for the phrase
+		// Create regex for the phrase with Unicode-aware word boundaries to support umlauts at word start
 		const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-		const regex = new RegExp(`\\b${escaped}\\b`, 'gi');
+		const regex = new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'giu');
 
 		for (const file of files) {
 			// Skip definition files
@@ -363,7 +365,7 @@ export class DefinitionManager {
 					regex.lastIndex = 0;
 				}
 			} catch (error) {
-				// Failed to read file
+				console.error(`Failed to read file ${file.path}:`, error);
 			}
 		}
 

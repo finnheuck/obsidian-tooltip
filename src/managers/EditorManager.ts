@@ -1,4 +1,4 @@
-import { Editor, MarkdownView, editorLivePreviewField } from 'obsidian';
+import { Editor, MarkdownView, MarkdownPostProcessorContext, editorLivePreviewField } from 'obsidian';
 import { Decoration, DecorationSet, EditorView, ViewPlugin, ViewUpdate } from '@codemirror/view';
 import { RangeSetBuilder, StateEffect, StateField } from '@codemirror/state';
 import type NoteDefinitionsPlugin from '../main';
@@ -91,9 +91,9 @@ export class EditorManager {
 		const sortedPhrases = [...phrases].sort((a, b) => b.length - a.length);
 		
 		for (const phrase of sortedPhrases) {
-			// Create regex with word boundaries
+			// Create regex with Unicode-aware word boundaries to support umlauts at word start
 			const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-			const regex = new RegExp(`\\b${escaped}\\b`, 'gi');
+			const regex = new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'giu');
 			
 			let match;
 			while ((match = regex.exec(text)) !== null) {
@@ -170,6 +170,108 @@ export class EditorManager {
 				effects: [forceRefreshEffect.of(null)]
 			});
 		}
+	}
+
+	/**
+	 * Register a post-processor to highlight defined terms in Reading Mode
+	 */
+	registerReadingModeProcessor() {
+		this.plugin.registerMarkdownPostProcessor((element: HTMLElement, context: MarkdownPostProcessorContext) => {
+			const sourcePath = context.sourcePath;
+			let contextFiles: string[] | undefined;
+
+			if (sourcePath) {
+				const file = this.plugin.app.vault.getAbstractFileByPath(sourcePath);
+				if (file && !('children' in file)) {
+					const fileCache = this.plugin.app.metadataCache.getFileCache(file as any);
+					if (fileCache?.frontmatter?.['def-context']) {
+						contextFiles = fileCache.frontmatter['def-context'];
+					}
+				}
+			}
+
+			const phrases = this.plugin.definitionManager.getAllPhrases(contextFiles);
+			if (phrases.length === 0) return;
+
+			const sortedPhrases = [...phrases].sort((a, b) => b.length - a.length);
+			this.processElementForReadingMode(element, sortedPhrases);
+		});
+	}
+
+	private processElementForReadingMode(element: HTMLElement, phrases: string[]) {
+		const skipTags = new Set(['CODE', 'PRE', 'A', 'SCRIPT', 'STYLE']);
+
+		const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+		const textNodes: Text[] = [];
+		let node: Node | null;
+
+		while ((node = walker.nextNode()) !== null) {
+			let parent = (node as Text).parentElement;
+			let skip = false;
+			while (parent) {
+				if (skipTags.has(parent.tagName)) {
+					skip = true;
+					break;
+				}
+				parent = parent.parentElement;
+			}
+			if (!skip) textNodes.push(node as Text);
+		}
+
+		for (const textNode of textNodes) {
+			this.processReadingModeTextNode(textNode, phrases);
+		}
+	}
+
+	private processReadingModeTextNode(textNode: Text, phrases: string[]) {
+		const text = textNode.nodeValue;
+		if (!text || text.trim() === '') return;
+
+		const allMatches: Array<{ phrase: string; start: number; end: number }> = [];
+
+		for (const phrase of phrases) {
+			const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+			const regex = new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'giu');
+
+			let match;
+			while ((match = regex.exec(text)) !== null) {
+				const start = match.index;
+				const end = start + match[0].length;
+				const overlaps = allMatches.some(m =>
+					(start >= m.start && start < m.end) ||
+					(end > m.start && end <= m.end)
+				);
+				if (!overlaps) allMatches.push({ phrase: match[0], start, end });
+			}
+		}
+
+		if (allMatches.length === 0) return;
+
+		allMatches.sort((a, b) => a.start - b.start);
+
+		const parent = textNode.parentNode;
+		if (!parent) return;
+
+		const fragment = document.createDocumentFragment();
+		let lastIndex = 0;
+
+		for (const m of allMatches) {
+			if (m.start > lastIndex) {
+				fragment.appendChild(document.createTextNode(text.slice(lastIndex, m.start)));
+			}
+			const span = document.createElement('span');
+			span.className = 'definition-underline';
+			span.setAttribute('data-phrase', m.phrase);
+			span.textContent = text.slice(m.start, m.end);
+			fragment.appendChild(span);
+			lastIndex = m.end;
+		}
+
+		if (lastIndex < text.length) {
+			fragment.appendChild(document.createTextNode(text.slice(lastIndex)));
+		}
+
+		parent.replaceChild(fragment, textNode);
 	}
 
 	/**
@@ -297,8 +399,8 @@ export class EditorManager {
 		// Find phrase at cursor position
 		for (const phrase of phrases) {
 			const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-			const regex = new RegExp(`\\b${escaped}\\b`, 'gi');
-			
+			const regex = new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'giu');
+
 			let match;
 			while ((match = regex.exec(line)) !== null) {
 				const start = match.index;

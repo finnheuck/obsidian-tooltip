@@ -26,6 +26,9 @@ export default class NoteDefinitionsPlugin extends Plugin {
 		this.uiManager = new UIManager(this);
 		this.editorManager = new EditorManager(this);
 
+		// Register Reading Mode post-processor
+		this.editorManager.registerReadingModeProcessor();
+
 		// Add settings tab
 		this.addSettingTab(new SettingsTab(this.app, this));
 

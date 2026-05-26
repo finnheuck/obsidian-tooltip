@@ -173,7 +173,7 @@ export class UIManager {
 			await this.plugin.app.vault.create(filePath, content);
 			return filePath;
 		} catch (error) {
-			// Failed to create definition file
+			console.error('Failed to create definition file:', error);
 			return '';
 		}
 	}
@@ -197,11 +197,11 @@ export class UIManager {
 		
 		// Build the new definition block
 		let newBlock = `\n# ${phrase}\n`;
-		
+
 		if (aliases.length > 0) {
-			newBlock += `\n*${aliases.join(', ')}*\n`;
+			newBlock += `*${aliases.join(', ')}*\n`;
 		}
-		
+
 		newBlock += `\n${content}\n\n---\n`;
 
 		// Append to file
@@ -353,6 +353,7 @@ export class UIManager {
 			}
 		} catch (error) {
 			new Notice('Failed to add context');
+			console.error(error);
 		}
 	}
 
@@ -469,6 +470,7 @@ export class UIManager {
 			new Notice('Definition updated');
 		} catch (error) {
 			new Notice('Failed to update definition');
+			console.error(error);
 		}
 	}
 
@@ -496,6 +498,7 @@ export class UIManager {
 			new Notice('Definition deleted');
 		} catch (error) {
 			new Notice('Failed to delete definition');
+			console.error(error);
 		}
 	}
 
@@ -575,11 +578,11 @@ export class UIManager {
 
 		// Build new definition block
 		let newBlock = `# ${newPhrase}`;
-		
+
 		if (newAliases.length > 0) {
-			newBlock += `\n\n*${newAliases.join(', ')}*`;
+			newBlock += `\n*${newAliases.join(', ')}*`;
 		}
-		
+
 		newBlock += `\n\n${newContent}`;
 
 		// Replace the definition block
